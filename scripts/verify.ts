@@ -2,7 +2,7 @@ import { verifyJitter } from "./verify-jitter.ts";
 import { verifyGlyphData } from "./verify-glyph-data.ts";
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, webkit, type Browser, type Page } from "playwright";
 import { startPreview } from "./preview.ts";
 import { verifyRecovery } from "./verify-recovery.ts";
 import { verifyBall } from "./verify-ball.ts";
@@ -12,6 +12,7 @@ import { verifyGlyphIoU } from "./verify-glyph-iou.ts";
 import { verifySign } from "./verify-sign.ts";
 import { verifyFrames, verifyStartupInput, verifyBurstEasing } from "./verify-frames.ts";
 import { verifyCollisionPerformance } from "./verify-collision.ts";
+import { verifyWebkitIphone } from "./verify-webkit.ts";
 
 await mkdir(".verify", { recursive: true });
 const preview = await startPreview();
@@ -270,6 +271,15 @@ try {
   report.hullPerformance = await verifyHullPerformance(browser, built, watch);
   report.collisionPerformance = await verifyCollisionPerformance(browser, built);
   report.signScroll = await verifySign(browser, built, watch);
+  // Safari on iPhone is the slowest target; gate its work, not Chromium's.
+  const webkitBrowser = await webkit.launch().catch((error) => {
+    throw new Error(`WebKit is required for the iPhone gate: run \`pnpm exec playwright install webkit\`.\n${error}`);
+  });
+  try {
+    report.webkitIphone = await verifyWebkitIphone(webkitBrowser, built);
+  } finally {
+    await webkitBrowser.close();
+  }
   report.contactRecovery = await verifyRecovery(browser, built);
   report.physicsInteraction = await verifyBall(browser, built, watch);
   // Changes to the OS preference take effect without a reload and can be reversed.
