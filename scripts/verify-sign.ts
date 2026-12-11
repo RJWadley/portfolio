@@ -395,9 +395,12 @@ export async function verifySign(
         settled.anchors.every((a: { y: number }) => Math.abs(a.y) < 0.1),
         `${label}: both anchors stay at page top`,
       );
+      // Rope more than a screen outside the viewport is not drawn, so the visible
+      // polyline starts at the window's top (the page top while that is in reach).
+      const ropeTop = Math.max(0, settled.scroll - settled.viewport - 8);
       assert.ok(
-        Math.abs(settled.renderedAnchorY) < 0.1,
-        `${label}: SVG starts at page top`,
+        Math.abs(settled.renderedAnchorY - ropeTop) < 1,
+        `${label}: rope starts at page top or one screen above the viewport`,
       );
       settled.lengths.forEach((length, i) =>
         assert.ok(
@@ -406,8 +409,12 @@ export async function verifySign(
         ),
       );
       assert.ok(
-        settled.ropeExtent >= settled.scroll + 20,
-        `${label}: ropes render their full document length`,
+        settled.ropeExtent >= settled.scroll + 20 - ropeTop,
+        `${label}: ropes reach from one screen above the viewport to the board`,
+      );
+      assert.ok(
+        settled.ropeExtent <= settled.viewport * 4,
+        `${label}: rope outline stays bounded however long the page is paid out`,
       );
       assert.ok(
         settled.detailBytes < 10000,

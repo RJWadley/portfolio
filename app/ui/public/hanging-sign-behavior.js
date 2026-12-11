@@ -578,6 +578,36 @@ function mountAnimated(signal) {
       out.push({ x: end.x, y: end.y });
       return out;
     }
+    // The polyline between y = top and y = bottom, unchanged when it fits entirely.
+    function clipPolyline(pts, top, bottom) {
+      let d = "",
+        pen = false;
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i - 1],
+          q = pts[i],
+          dy = q.y - p.y;
+        let t0 = 0,
+          t1 = 1;
+        if (dy) {
+          const u = (top - p.y) / dy,
+            v = (bottom - p.y) / dy;
+          t0 = Math.max(0, Math.min(u, v));
+          t1 = Math.min(1, Math.max(u, v));
+        } else if (p.y < top || p.y > bottom) t1 = -1;
+        if (t0 > t1) {
+          pen = false;
+          continue;
+        }
+        if (!pen || t0 > 0)
+          d += `M${(p.x + (q.x - p.x) * t0).toFixed(1)},${(p.y + dy * t0).toFixed(1)}`;
+        d +=
+          t1 === 1
+            ? `L${q.x.toFixed(1)},${q.y.toFixed(1)}`
+            : `L${(p.x + (q.x - p.x) * t1).toFixed(1)},${(p.y + dy * t1).toFixed(1)}`;
+        pen = t1 === 1;
+      }
+      return d;
+    }
     function render() {
       const [a, b] = ends,
         angle = Math.atan2(b.y - a.y, b.x - a.x);
@@ -586,10 +616,15 @@ function mountAnimated(signal) {
       let line = "",
         twist = "",
         shine = "";
+      // Rope past one screen above or below the viewport can never be seen before the
+      // next frame, so it is not drawn. Safari repaints the rope's whole bounding box
+      // whenever the board moves; the full document-length rope made scrolling deep
+      // pages cost milliseconds of paint per frame.
+      const clipTop = pageScroll - viewportHeight - 8,
+        clipBottom = pageScroll + 2 * viewportHeight + 8;
       for (const nodes of chains) {
         const pts = sampleRope(nodes);
-        line +=
-          "M" + pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join("L");
+        line += clipPolyline(pts, clipTop, clipBottom);
         // Diagonal strands every few pixels make it read as twisted rope.
         let travelled = 0;
         for (let i = 1; i < pts.length; i++) {
