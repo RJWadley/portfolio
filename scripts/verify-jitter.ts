@@ -194,13 +194,7 @@ export async function verifyJitter(browser: Browser, url: string, { label = "aft
     const screenBudgets: Record<string, number> = { "drop-impact": 1.5, "grab-drag": 1.25, "proximity": .1,
       "proximity-return": .1, "return-home": .2, "burst": .15 };
     const screenBudget = screenBudgets[scene.scene]!;
-    // KNOWN ISSUE: the grab stutter (see verify-frames.ts) makes whole-screen
-    // drag motion vary run to run (1.23–1.42 observed). Reported, not gated.
-    if (scene.scene === "grab-drag") {
-      if (scene.screenHighPassRms > screenBudget)
-        console.warn(`KNOWN ISSUE grab stutter: whole-screen drag RMS ${viewport.width} ${scene.screenHighPassRms}/${screenBudget}`);
-    } else
-      assert.ok(scene.screenHighPassRms <= screenBudget, `Whole-screen centroid high-pass RMS: ${viewport.width}/${scene.scene} ${scene.screenHighPassRms}/${screenBudget}`);
+    assert.ok(scene.screenHighPassRms <= screenBudget, `Whole-screen centroid high-pass RMS: ${viewport.width}/${scene.scene} ${scene.screenHighPassRms}/${screenBudget}`);
     if (scene.scene === "burst" || scene.scene.startsWith("proximity"))
       assert.ok(scene.maxLetterScreenHighPassRms <= .35, `Every standing morph has subpixel screen jitter: ${viewport.width}/${scene.scene}`);
     assert.equal(scene.axisReversals, 0, `No axis reverses away from a monotonic requested transition: ${viewport.width}/${scene.scene}`);

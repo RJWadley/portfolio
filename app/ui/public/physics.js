@@ -179,7 +179,9 @@ export function mountPhysics(signal) {
     LETTER_ANGLE_SPRING = 0.012,
     LETTER_ANGLE_DAMPING = 0.06,
     GRAB_STIFFNESS = 0.2,
-    GRAB_DAMPING = 0.1;
+    // Keep the contact spring, but dissipate its rebound between pointer events.
+    // Low damping made 30Hz input alternate a follow frame and a backward twitch.
+    GRAB_DAMPING = 1;
   const NUDGE = 0.8; // maximum sideways acceleration (px/frame²), tuned at the reference font
   const ENTRANCE_SETTLE_FRAMES = 90; // then normal unblocking can help a crowded entrance
   const NUDGE_FRAMES = 90; // ramps up then back down over this many frames
@@ -1760,7 +1762,14 @@ export function mountPhysics(signal) {
       Body.setAngularVelocity(b, 0);
       l.ax = l.ay = l.aa = 0;
     }
-    if (ball) Body.setVelocity(ball, { x: 0, y: 0 });
+    if (ball) {
+      // Finish the free spring's subpixel settle before sleep. Otherwise a
+      // layout-only wake resumes its residual motion under a stationary cursor.
+      // Supported contacts retain their solved pose, as the letters above do.
+      if (!blocked && ballSpring().distance <= BALL_REST_DISTANCE)
+        Body.setPosition(ball, { x: pointer.x + viewport.x, y: pointer.y + viewport.y });
+      Body.setVelocity(ball, { x: 0, y: 0 });
+    }
     return false;
   }
 
