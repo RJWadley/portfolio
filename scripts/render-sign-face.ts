@@ -11,17 +11,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-// Board size at the default 16px rem on desktop, and the margin that holds the drop shadow.
-export const SIGN_FACE = { width: 158, height: 65, margin: 24, scale: 3 } as const;
+// Board size at the default 16px rem on desktop, and the transparent margins that hold the
+// soft drop shadow. They stay small at the sides so the sprite never widens the page past
+// the sign's right gutter (that created horizontal scroll on phones).
+export const SIGN_FACE = { width: 158, height: 65, left: 8, right: 8, top: 6, bottom: 24, scale: 3 } as const;
 const grain = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.006 0.42' numOctaves='3' seed='7'/><feColorMatrix values='0 0 0 0 0.33 0 0 0 0 0.17 0 0 0 0 0.05 0 0 0 1.1 -0.45'/></filter><rect width='100%' height='100%' filter='url(#g)'/></svg>`;
 const directory = await mkdtemp(join(tmpdir(), "sign-face-"));
 const browser = await chromium.launch({ headless: true });
 try {
-  const { width, height, margin, scale } = SIGN_FACE;
-  const page = await browser.newPage({ viewport: { width: width + margin * 2, height: height + margin * 2 }, deviceScaleFactor: scale });
+  const { width, height, left, right, top, bottom, scale } = SIGN_FACE;
+  const page = await browser.newPage({ viewport: { width: left + width + right, height: top + height + bottom }, deviceScaleFactor: scale });
   await page.setContent(`<!doctype html><style>
     html,body{margin:0;background:transparent}
-    .face{position:absolute;left:${margin}px;top:${margin}px;box-sizing:border-box;width:${width}px;height:${height}px;
+    .face{position:absolute;left:${left}px;top:${top}px;box-sizing:border-box;width:${width}px;height:${height}px;
       border-radius:0.4rem 0.5rem 0.45rem 0.35rem;
       background:url("data:image/svg+xml;base64,${Buffer.from(grain).toString("base64")}"),linear-gradient(178deg,#d9a065 0%,#c4874a 45%,#b07438 100%);
       background-size:240px 120px,auto;border:2px solid #6b3f1b;

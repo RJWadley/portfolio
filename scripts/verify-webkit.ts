@@ -144,6 +144,8 @@ export async function verifyWebkitIphone(browser: Browser, url: string) {
 
     // The board must not paint anything Safari re-rasterizes on every move.
     assert.equal(await page.locator(".sign .sign-face").count(), 1, "The board's baked face layer exists");
+    const overflow = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth }));
+    assert.ok(overflow.scrollWidth <= overflow.innerWidth, `The sign's baked face adds no horizontal scroll: ${JSON.stringify(overflow)}`);
     const paint = await page.evaluate(() => {
       const sign = document.querySelector(".sign")!, style = getComputedStyle(sign);
       const face = getComputedStyle(sign.querySelector(".sign-face")!);

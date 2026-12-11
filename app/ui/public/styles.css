@@ -143,7 +143,7 @@ ol, ul { padding: 0; list-style: none; }
 }
 .sign:active { cursor: grabbing; }
 .sign-face {
-  position: absolute; inset: -26px; z-index: -1; box-sizing: border-box; pointer-events: none;
+  position: absolute; inset: -8px -10px -26px; z-index: -1; box-sizing: border-box; pointer-events: none;
   border: 36px solid transparent; border-image: url("/images/sign-face.webp") 108 fill / 36px / 0 stretch;
 }
 .sign b { font-size: 1.65rem; line-height: 0.95; letter-spacing: 0.08em; }
