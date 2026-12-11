@@ -2364,6 +2364,9 @@ export function mountPhysics(signal) {
     "scroll",
     () => {
       viewportDirty = true;
+      // Only the cursor ball and a held glyph depend on the scroll offset. With neither
+      // (every touch visit), scrolling must not run the solver for the whole scroll.
+      if (!ball && !held && !touch) return;
       quietFrames = 0;
       wake();
     },
