@@ -48,23 +48,25 @@ async function record(page: Page) {
         const held=p.letters().find((l:any)=>l.held);if(held){state.evidence.heldFrames++;if(p.ball())state.evidence.touchBallFrames++;state.evidence.heldStart??={...held.body.position};state.evidence.maxHeldDistance=Math.max(state.evidence.maxHeldDistance,Math.hypot(held.body.position.x-state.evidence.heldStart.x,held.body.position.y-state.evidence.heldStart.y));}
       }
       if(p&&state.scene==='burst'){state.evidence.mouseBallResumed ||= !!p.ball();if(p.letters().some((l:any)=>l.axisBurstStage>=0))state.evidence.burstFrames++;}
-      const interval = state.previous ? now - state.previous : 0,
-        endingScene = state.scene;
-      // Observe after the complete rAF batch, including the engine and drawing.
-      // Real 60Hz cadence must not be hidden by the virtual-clock resampling
-      // used by the independent raster jitter suite.
-      setTimeout(() => {
-        const physics = (window as any).__portfolioPhysics;
-        if (physics?.letters().length !== 18) return;
-        const solver = physics.engine.timing.timestamp,
-          changing = physics.letters().some((l: any) => l.hull &&
+      // This observer is registered before app setup, so it sees the completed
+      // previous frame before this frame's engine callback. Attribute its solver
+      // advance to that previous frame's interval. Timers can be deferred during
+      // native touch dispatch and falsely bunch many observations together.
+      const paintedFrame = state.frames.at(-1);
+      if (p?.letters().length === 18) {
+        const solver = p.engine.timing.timestamp,
+          changing = p.letters().some((l: any) => l.hull &&
             Math.abs((l.hull.requestedPose?.width ?? l.hull.pose.width) - l.hull.pose.width) > 1);
-        if (previousSolver !== null) state.cadence.push({ at: now, ms: interval,
+        if (previousSolver !== null && paintedFrame) state.cadence.push({
+          at: paintedFrame.at, ms: paintedFrame.ms,
           ticks: Math.round((solver - previousSolver) / (1000 / 60)),
-          changing: previouslyChanging && changing, scene: endingScene });
+          changing: previouslyChanging && changing, scene: paintedFrame.scene });
         previousSolver = solver;
         previouslyChanging = changing;
-      }, 0);
+      } else {
+        previousSolver = null;
+        previouslyChanging = false;
+      }
       if (state.previous)
         state.frames.push({
           scene: state.scene,
@@ -118,12 +120,26 @@ export async function runScenes(page: Page, cdp: CDPSession, url: string) {
     );
     await sleep(16);
   }
+  // The cursor ball enters from off-screen and can knock letters around on its
+  // way in. Start the drag from settled letters, not mid-tumble.
+  await page.waitForFunction(() => (window as any).__portfolioPhysics.letters()
+    .every((l: any) => l.body.speed < 0.2 && Math.abs(l.body.angularVelocity) < 0.002), null, { timeout: 8000 })
+    .catch(() => {});
   await scene(page, "drag");
   const glyph = await page.locator(".hero-name .char").nth(2).boundingBox();
   assert.ok(glyph);
   const dragBodyIds = await page.evaluate(() => (window as any).__portfolioPhysics.letters().map((l: any) => l.body.id));
-  const x = glyph.x + glyph.width * 0.5,
-    y = glyph.y + glyph.height * 0.5;
+  // Earlier scenes (the ball flying in from off-screen) can leave a neighbour
+  // overlapping this glyph. Grab a point where this glyph is the topmost letter.
+  const { x, y } = await page.evaluate((box) => {
+    const target = document.querySelectorAll(".hero-name .char")[2];
+    for (const fy of [0.5, 0.35, 0.65, 0.2, 0.8])
+      for (const fx of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+        const x = box.x + box.width * fx, y = box.y + box.height * fy;
+        if (document.elementFromPoint(x, y)?.closest(".char") === target) return { x, y };
+      }
+    return { x: box.x + box.width * 0.5, y: box.y + box.height * 0.5 };
+  }, glyph);
   const hit = await page.evaluate(({ x, y }) => {
     const el = document.elementFromPoint(x, y);
     document.addEventListener("pointerdown", e => {
@@ -320,13 +336,7 @@ export async function verifyFrames(
         "Real-clock cadence observes enough changing letter frames");
       for (const s of r.scenes) {
         if (s.scene === "startup") continue;
-        // KNOWN ISSUE: grabbing a letter bunches ~7 solver ticks into one frame
-        // and then holds for ~7 frames (a ~0.1s stutter at the grab). Reported,
-        // not gated, until it's fixed; every other scene stays strict.
-        if (s.scene === "drag" && s.cadence.eligibleFrames >= 30) {
-          if (s.cadence.holds / s.cadence.eligibleFrames > .01 || s.cadence.doubles / s.cadence.eligibleFrames > .01)
-            console.warn(`KNOWN ISSUE grab stutter: ${r.page} drag ${JSON.stringify(s.cadence)}`);
-        } else if (s.cadence.eligibleFrames >= 30) {
+        if (s.cadence.eligibleFrames >= 30) {
           assert.ok(s.cadence.holds / s.cadence.eligibleFrames <= .01,
             `Changing glyphs do not hold on nominal 60Hz frames: ${r.page} ${s.scene} ${JSON.stringify(s.cadence)}`);
           assert.ok(s.cadence.doubles / s.cadence.eligibleFrames <= .01,
